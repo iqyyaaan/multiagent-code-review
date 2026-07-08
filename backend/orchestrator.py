@@ -50,7 +50,8 @@ FALLBACK_RESPONSE = {
 }
 
 
-async def run_orchestrator(reviews: list[AgentReview], code: str, debate_rounds: list[dict] = []) -> FinalReport:
+async def run_orchestrator(reviews: list[AgentReview], code: str, debate_rounds: list[dict] = [],
+                            semgrep_findings: list[Finding] = []) -> FinalReport:
 
     reviews_text = ""
     for review in reviews:
@@ -58,6 +59,13 @@ async def run_orchestrator(reviews: list[AgentReview], code: str, debate_rounds:
         reviews_text += f"Summary: {review.summary}\n"
         for f in review.findings:
             reviews_text += f"  [{f.severity.upper()}] {f.title}: {f.description}\n"
+
+    semgrep_text = ""
+    if semgrep_findings:
+        semgrep_text = "\n\n=== STATIC ANALYSIS (Semgrep) ===\n"
+        semgrep_text += "These are deterministic, rule-based findings from Semgrep — treat them as high-confidence signals. Corroborate matching AI findings and avoid duplicating them.\n"
+        for f in semgrep_findings:
+            semgrep_text += f"  [{f.severity.upper()}] {f.title} ({f.line_reference or 'unknown line'}): {f.description}\n"
 
     debate_text = ""
     if debate_rounds:
@@ -94,7 +102,7 @@ async def run_orchestrator(reviews: list[AgentReview], code: str, debate_rounds:
         max_tokens=4096,
         messages=[
             {"role": "system", "content": ORCHESTRATOR_PROMPT},
-            {"role": "user", "content": f"{file_note}\n\nInitial reviews:\n{reviews_text}\n{debate_text}\n\nOriginal code:\n```\n{code_for_prompt}\n```"}
+            {"role": "user", "content": f"{file_note}\n\nInitial reviews:\n{reviews_text}\n{semgrep_text}\n{debate_text}\n\nOriginal code:\n```\n{code_for_prompt}\n```"}
         ]
     )
 
@@ -182,4 +190,5 @@ async def run_orchestrator(reviews: list[AgentReview], code: str, debate_rounds:
         language_detected=data.get("language_detected", "Unknown"),
         total_findings=len(all_findings),
         fixed_code=data.get("fixed_code"),
+        semgrep_findings=semgrep_findings,
     )

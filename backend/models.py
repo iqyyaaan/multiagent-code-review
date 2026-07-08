@@ -38,3 +38,4 @@ class FinalReport(BaseModel):
     language_detected: str
     total_findings: int
     fixed_code: Optional[str] = None    # ADD — full fixed version of the code
+    semgrep_findings: List[Finding] = []

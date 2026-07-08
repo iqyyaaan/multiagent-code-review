@@ -1,111 +1,108 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import "tailwindcss";
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+@theme {
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* Brand — PANEL orange-red. Ramp direction: 50 = darkest tint, 900 = lightest shade. */
+  --color-brand-50: #1F120B;
+  --color-brand-100: #2A170D;
+  --color-brand-200: #3D2012;
+  --color-brand-300: #5C2F1A;
+  --color-brand-400: #8A4526;
+  --color-brand-500: #C05030;
+  --color-brand-600: #FF5C38;
+  --color-brand-700: #FF7A5C;
+  --color-brand-800: #FF9B85;
+  --color-brand-900: #FFC4B3;
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
+  /* Neutral surfaces — dark theme. Ramp direction: 50 = darkest (page bg), 900 = lightest (primary text). */
+  --color-ink-50: #0A0C0F;
+  --color-ink-100: #14171C;
+  --color-ink-200: #22262E;
+  --color-ink-300: #2E333C;
+  --color-ink-400: #6B7078;
+  --color-ink-500: #8A8F98;
+  --color-ink-600: #A8ACB3;
+  --color-ink-700: #C4C7CC;
+  --color-ink-800: #DADCDE;
+  --color-ink-900: #EDEDE6;
+
+  --color-surface: #101318;
+
+  /* Severity — red -> orange -> yellow -> green */
+  --color-critical: #FF5C38;
+  --color-critical-bg: #23130D;
+  --color-critical-border: #4A2A1C;
+  --color-high: #FFB454;
+  --color-high-bg: #241D10;
+  --color-high-border: #4A3D22;
+  --color-medium: #F5D742;
+  --color-medium-bg: #23210F;
+  --color-medium-border: #494420;
+  --color-low: #7BE07B;
+  --color-low-bg: #11210F;
+  --color-low-border: #244A26;
+
+  /* Agent identity colors */
+  --color-sec: #FF5C38;
+  --color-perf: #FFB454;
+  --color-qual: #5EE6D0;
+  --color-docs: #B79BFF;
+  --color-test: #7BE07B;
+  --color-semgrep: #4FA8FF;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body, #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--color-ink-900);
+    background: var(--color-ink-50);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--color-brand-600);
+    color: #fff;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-ink-200);
+    border-radius: 8px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-ink-300);
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+@layer components {
+  .h-display {
+    font-weight: 900;
+    font-stretch: 125%;
+    text-transform: uppercase;
+    line-height: 0.95;
+    letter-spacing: -0.01em;
   }
 }
 
-body {
-  margin: 0;
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }

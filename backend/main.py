@@ -1,25 +1,40 @@
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
+from openai import OpenAIError
 from agents import run_all_agents, run_debate_round
 from orchestrator import run_orchestrator
+from semgrep_scan import run_semgrep
 from models import FinalReport
 from github_pr import parse_pr_url, fetch_pr_files, fetch_pr_metadata, extract_added_lines_from_patch
+from auth.routes import router as auth_router
+from auth.dependencies import get_current_user
 import os
+import asyncio
 import httpx
 import database
+import config
 
-app = FastAPI(title="Multi-Agent Code Reviewer", version="1.0")
+limiter = Limiter(key_func=get_remote_address)
+
+app = FastAPI(title="Multi-Agent Code Reviewer", version="2.0")
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:5174"],
+    allow_origins=config.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Initialise the history database on startup
+app.include_router(auth_router)
+
+# Initialise the database on startup
 database.init_db()
 
 ALLOWED_EXTENSIONS = {
@@ -41,36 +56,45 @@ class PRReviewRequest(BaseModel):
 def root():
     return {"status": "ok", "message": "Multi-Agent Code Reviewer API"}
 
-async def process_review(code: str, source_type: str = "paste", source_name: str = None) -> FinalReport:
-    print("Step 1: Running 5 agents in parallel...")
-    agent_reviews = await run_all_agents(code)
+async def process_review(code: str, user_id: int, source_type: str = "paste", source_name: str = None,
+                          filename_hint: str = None) -> FinalReport:
+    try:
+        print("Step 1: Running 5 agents + Semgrep in parallel...")
+        agent_reviews, semgrep_findings = await asyncio.gather(
+            run_all_agents(code),
+            run_semgrep(code, filename_hint or source_name),
+        )
 
-    print("Step 2: Running debate round...")
-    debate_rounds = await run_debate_round(agent_reviews, code)
+        print("Step 2: Running debate round...")
+        debate_rounds = await run_debate_round(agent_reviews, code)
 
-    print("Step 3: Orchestrator synthesising...")
-    final_report = await run_orchestrator(agent_reviews, code, debate_rounds)
+        print("Step 3: Orchestrator synthesising...")
+        final_report = await run_orchestrator(agent_reviews, code, debate_rounds, semgrep_findings)
+    except OpenAIError as e:
+        raise HTTPException(status_code=502, detail=f"The AI provider request failed: {e}")
 
-    print(f"Done. Score: {final_report.overall_score}, Findings: {final_report.total_findings}")
+    print(f"Done. Score: {final_report.overall_score}, Findings: {final_report.total_findings} (+{len(semgrep_findings)} semgrep)")
 
     # Save to history
     try:
-        database.save_review(source_type, source_name, code, final_report)
+        database.save_review(user_id, source_type, source_name, code, final_report)
     except Exception as e:
         print(f"Warning: could not save review history: {e}")
 
     return final_report
 
 @app.post("/review", response_model=FinalReport)
-async def review_code(request: ReviewRequest):
-    if not request.code or len(request.code.strip()) < 10:
+@limiter.limit(config.REVIEW_RATE_LIMIT)
+async def review_code(request: Request, body: ReviewRequest, current_user: dict = Depends(get_current_user)):
+    if not body.code or len(body.code.strip()) < 10:
         raise HTTPException(status_code=400, detail="Code is too short to review")
-    if len(request.code) > 50000:
+    if len(body.code) > 50000:
         raise HTTPException(status_code=400, detail="Code is too long — max 50,000 characters")
-    return await process_review(request.code, source_type="paste")
+    return await process_review(body.code, current_user["id"], source_type="paste")
 
 @app.post("/review/upload", response_model=FinalReport)
-async def review_file(file: UploadFile = File(...)):
+@limiter.limit(config.REVIEW_RATE_LIMIT)
+async def review_file(request: Request, file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
     ext = os.path.splitext(file.filename)[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=400, detail=f"File type '{ext}' not supported.")
@@ -83,11 +107,12 @@ async def review_file(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="File is too short to review")
     if len(code) > 50000:
         raise HTTPException(status_code=400, detail="File is too large — max 50,000 characters")
-    return await process_review(code, source_type="upload", source_name=file.filename)
+    return await process_review(code, current_user["id"], source_type="upload", source_name=file.filename)
 
 @app.post("/review/github", response_model=FinalReport)
-async def review_github(request: GithubRequest):
-    url = request.url.strip()
+@limiter.limit(config.REVIEW_RATE_LIMIT)
+async def review_github(request: Request, body: GithubRequest, current_user: dict = Depends(get_current_user)):
+    url = body.url.strip()
 
     if 'github.com' in url and '/blob/' in url:
         url = url.replace('github.com', 'raw.githubusercontent.com')
@@ -127,15 +152,16 @@ async def review_github(request: GithubRequest):
     if len(code) > 50000:
         raise HTTPException(status_code=400, detail="File is too large — max 50,000 characters")
 
-    source_name = request.url.split('/')[-1]
-    return await process_review(code, source_type="github", source_name=source_name)
+    source_name = body.url.split('/')[-1]
+    return await process_review(code, current_user["id"], source_type="github", source_name=source_name)
 
 
 # ── PR REVIEW ──────────────────────────────────────────────────────────────────
 
 @app.post("/review/pr")
-async def review_pr(request: PRReviewRequest):
-    parsed = parse_pr_url(request.url)
+@limiter.limit(config.REVIEW_RATE_LIMIT)
+async def review_pr(request: Request, body: PRReviewRequest, current_user: dict = Depends(get_current_user)):
+    parsed = parse_pr_url(body.url)
     if not parsed:
         raise HTTPException(
             status_code=400,
@@ -174,8 +200,10 @@ async def review_pr(request: PRReviewRequest):
         try:
             report = await process_review(
                 code_to_review,
+                current_user["id"],
                 source_type="pr",
-                source_name=f"{owner}/{repo}#{pr_number} — {f['filename']}"
+                source_name=f"{owner}/{repo}#{pr_number} — {f['filename']}",
+                filename_hint=f["filename"],
             )
             file_reports.append({
                 "filename": f["filename"],
@@ -200,7 +228,7 @@ async def review_pr(request: PRReviewRequest):
     return {
         "pr_title": metadata["title"],
         "pr_author": metadata["author"],
-        "pr_url": request.url,
+        "pr_url": body.url,
         "owner": owner,
         "repo": repo,
         "pr_number": pr_number,
@@ -218,19 +246,19 @@ async def review_pr(request: PRReviewRequest):
 # ── HISTORY ENDPOINTS ─────────────────────────────────────────────────────────
 
 @app.get("/history")
-def get_history(limit: int = 50):
-    reviews = database.get_all_reviews(limit=limit)
-    stats = database.get_stats()
+def get_history(limit: int = 50, current_user: dict = Depends(get_current_user)):
+    reviews = database.get_all_reviews(current_user["id"], limit=limit)
+    stats = database.get_stats(current_user["id"])
     return {"reviews": reviews, "stats": stats}
 
 @app.get("/history/{review_id}")
-def get_review(review_id: int):
-    report = database.get_review_by_id(review_id)
+def get_review(review_id: int, current_user: dict = Depends(get_current_user)):
+    report = database.get_review_by_id(current_user["id"], review_id)
     if not report:
         raise HTTPException(status_code=404, detail="Review not found")
     return report
 
 @app.delete("/history/{review_id}")
-def delete_review_endpoint(review_id: int):
-    database.delete_review(review_id)
+def delete_review_endpoint(review_id: int, current_user: dict = Depends(get_current_user)):
+    database.delete_review(current_user["id"], review_id)
     return {"status": "deleted"}
