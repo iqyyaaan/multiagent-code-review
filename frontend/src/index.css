@@ -1,0 +1,108 @@
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  /* Brand — PANEL orange-red. Ramp direction: 50 = darkest tint, 900 = lightest shade. */
+  --color-brand-50: #1F120B;
+  --color-brand-100: #2A170D;
+  --color-brand-200: #3D2012;
+  --color-brand-300: #5C2F1A;
+  --color-brand-400: #8A4526;
+  --color-brand-500: #C05030;
+  --color-brand-600: #FF5C38;
+  --color-brand-700: #FF7A5C;
+  --color-brand-800: #FF9B85;
+  --color-brand-900: #FFC4B3;
+
+  /* Neutral surfaces — dark theme. Ramp direction: 50 = darkest (page bg), 900 = lightest (primary text). */
+  --color-ink-50: #0A0C0F;
+  --color-ink-100: #14171C;
+  --color-ink-200: #22262E;
+  --color-ink-300: #2E333C;
+  --color-ink-400: #6B7078;
+  --color-ink-500: #8A8F98;
+  --color-ink-600: #A8ACB3;
+  --color-ink-700: #C4C7CC;
+  --color-ink-800: #DADCDE;
+  --color-ink-900: #EDEDE6;
+
+  --color-surface: #101318;
+
+  /* Severity — red -> orange -> yellow -> green */
+  --color-critical: #FF5C38;
+  --color-critical-bg: #23130D;
+  --color-critical-border: #4A2A1C;
+  --color-high: #FFB454;
+  --color-high-bg: #241D10;
+  --color-high-border: #4A3D22;
+  --color-medium: #F5D742;
+  --color-medium-bg: #23210F;
+  --color-medium-border: #494420;
+  --color-low: #7BE07B;
+  --color-low-bg: #11210F;
+  --color-low-border: #244A26;
+
+  /* Agent identity colors */
+  --color-sec: #FF5C38;
+  --color-perf: #FFB454;
+  --color-qual: #5EE6D0;
+  --color-docs: #B79BFF;
+  --color-test: #7BE07B;
+  --color-semgrep: #4FA8FF;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body, #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--color-ink-900);
+    background: var(--color-ink-50);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--color-brand-600);
+    color: #fff;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-ink-200);
+    border-radius: 8px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-ink-300);
+  }
+}
+
+@layer components {
+  .h-display {
+    font-weight: 900;
+    font-stretch: 125%;
+    text-transform: uppercase;
+    line-height: 0.95;
+    letter-spacing: -0.01em;
+  }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
